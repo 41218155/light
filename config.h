@@ -11,6 +11,7 @@ constexpr bool LED_ACTIVE_HIGH = true;
 // 1 = SH1106, 0 = SSD1306. Check your display variant if blank.
 #define OLED_SH1106 1
 constexpr unsigned char OLED_ADDRESS = 0x3C;
-constexpr char AP_NAME[] = "ESP32-Traffic-Lab";
-// Classroom default, change before use; 8 or more characters.
-constexpr char AP_PASSWORD[] = "traffic123";
+constexpr int BUZZER_PIN = 14;
+constexpr char SERVICE_UUID[] = "137ca960-9c2b-47b5-92a1-c92760658480";
+constexpr char COMMAND_UUID[] = "137ca961-9c2b-47b5-92a1-c92760658480";
+constexpr char STATUS_UUID[] = "137ca962-9c2b-47b5-92a1-c92760658480";

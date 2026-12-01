@@ -1,8 +1,5 @@
-// Arduino IDE: keep this sketch, config.h and web_ui.h in TrafficLight/.
-#include <WiFi.h>
-#include <WebServer.h>
+#include <BLEDevice.h>
 #include "config.h"
-#include "web_ui.h"
 #if ENABLE_OLED
 #include <Wire.h>
 #include <U8g2lib.h>
@@ -12,101 +9,168 @@ U8G2_SH1106_128X64_NONAME_F_HW_I2C oled(U8G2_R0, U8X8_PIN_NONE, SCL_PIN, SDA_PIN
 U8G2_SSD1306_128X64_NONAME_F_HW_I2C oled(U8G2_R0, U8X8_PIN_NONE, SCL_PIN, SDA_PIN);
 #endif
 #endif
-WebServer server(80);
-enum Light { RED, GREEN, YELLOW };
+
+enum Light : uint8_t { RED, GREEN, YELLOW };
 Light light = RED;
-bool automatic = true, running = false;
-uint32_t durations[3] = {10, 10, 3};
-uint32_t phaseStart = 0, lastDisplay = 0;
-const char* lightName() { return light == RED ? "red" : light == GREEN ? "green" : "yellow"; }
-void output() {
+uint8_t durations[] = {10, 20, 3};
+bool automatic = true;
+bool running = false;
+uint32_t phaseStart = 0;
+uint32_t lastDisplay = 0;
+unsigned int playingHz = 0;
+SemaphoreHandle_t stateLock;
+uint8_t lastCommandOK = 1;
+
+void showLamp() {
   const int pins[] = {RED_PIN, GREEN_PIN, YELLOW_PIN};
-  // Turn everything off before enabling the selected lamp.
   for (int pin : pins) digitalWrite(pin, LED_ACTIVE_HIGH ? LOW : HIGH);
   digitalWrite(pins[light], LED_ACTIVE_HIGH ? HIGH : LOW);
 }
-void selectLight(Light value) { light = value; phaseStart = millis(); output(); }
-void advance() {
-  if (!automatic || !running) return;
-  uint32_t now = millis();
-  // Unsigned subtraction handles millis() rollover. Preserve phase boundaries.
-  while (uint32_t(now - phaseStart) >= durations[light] * 1000UL) {
-    phaseStart += durations[light] * 1000UL;
-    light = light == RED ? GREEN : light == GREEN ? YELLOW : RED;
-    output();
-  }
+
+void resetPhase(Light next, uint32_t now) {
+  light = next;
+  phaseStart = now;
+  showLamp();
 }
-uint32_t remaining() {
+
+uint8_t remaining(uint32_t now) {
   if (!automatic || !running) return 0;
-  uint32_t elapsed = uint32_t(millis() - phaseStart);
-  uint32_t total = durations[light] * 1000UL;
+  const uint32_t total = durations[light] * 1000UL;
+  const uint32_t elapsed = now - phaseStart;
   return elapsed >= total ? 0 : (total - elapsed + 999) / 1000;
 }
-void state() {
-  advance();
-  String json = "{\"mode\":\""; json += automatic ? "auto" : "manual";
-  json += "\",\"running\":"; json += running ? "true" : "false";
-  json += ",\"light\":\""; json += lightName();
-  json += "\",\"remaining\":"; json += remaining();
-  json += ",\"durations\":{\"red\":"; json += durations[RED];
-  json += ",\"green\":"; json += durations[GREEN];
-  json += ",\"yellow\":"; json += durations[YELLOW]; json += "}}";
-  server.sendHeader("Cache-Control", "no-store");
-  server.send(200, "application/json", json);
+
+void updateSignal(uint32_t now) {
+  while (automatic && running && now - phaseStart >= durations[light] * 1000UL) {
+    const uint32_t nextStart = phaseStart + durations[light] * 1000UL;
+    resetPhase(light == RED ? GREEN : light == GREEN ? YELLOW : RED, nextStart);
+  }
+  unsigned int hz = 0;
+  if (automatic && running && light == GREEN) {
+    const uint32_t beat = (now - phaseStart) % 1000;
+    if (remaining(now) > 10) {
+      if (beat < 140) hz = 660;
+    } else if (beat < 100 || (beat >= 220 && beat < 320)) {
+      hz = 1320;
+    }
+  }
+  if (hz != playingHz) {
+    ledcWriteTone(BUZZER_PIN, hz);
+    playingHz = hz;
+  }
 }
-void error(const char* message, int code = 400) { server.send(code, "application/json", String("{\"error\":\"") + message + "\"}"); }
-bool secondsArg(const char* name, uint32_t& value) {
-  String s = server.arg(name);
-  if (s.length() == 0 || s.length() > 3) return false;
-  for (unsigned int i = 0; i < s.length(); i++) if (s[i] < '0' || s[i] > '9') return false;
-  value = s.toInt(); return value >= 1 && value <= 120;
+
+bool applyCommand(const uint8_t *data, size_t size, uint32_t now) {
+  if (!size) return false;
+  switch (data[0]) {
+    case 1: case 2:
+      if (size != 1) return false;
+      running = data[0] == 1;
+      break;
+    case 3:
+      if (size != 2 || data[1] > 1) return false;
+      automatic = data[1] == 1;
+      break;
+    case 4:
+      if (size != 2 || data[1] > YELLOW || automatic || !running) return false;
+      resetPhase(static_cast<Light>(data[1]), now);
+      return true;
+    case 5:
+      if (size != 4) return false;
+      for (size_t i = 1; i < 4; ++i) if (data[i] < 1 || data[i] > 120) return false;
+      memcpy(durations, data + 1, sizeof(durations));
+      break;
+    default: return false;
+  }
+  resetPhase(RED, now);
+  return true;
 }
-void action() {
-  advance(); String command = server.arg("command"), value = server.arg("value");
-  if (command == "stop") { running = false; selectLight(RED); }
-  else if (command == "start") { running = true; selectLight(RED); }
-  else if (command == "mode") {
-    if (value != "auto" && value != "manual") { error("Invalid mode"); return; }
-    automatic = value == "auto"; selectLight(RED);
-  } else if (command == "light") {
-    if (automatic || !running) { error("Start manual mode first", 409); return; }
-    if (value != "red" && value != "green" && value != "yellow") { error("Invalid light"); return; }
-    selectLight(value == "red" ? RED : value == "green" ? GREEN : YELLOW);
-  } else if (command == "config") {
-    uint32_t r, g, y;
-    if (!secondsArg("red", r) || !secondsArg("green", g) || !secondsArg("yellow", y)) { error("Use integer seconds from 1 to 120"); return; }
-    durations[RED] = r; durations[GREEN] = g; durations[YELLOW] = y;
-    selectLight(RED);
-  } else { error("Unknown command"); return; }
-  state();
-}
-void display() {
+
+class SignalCommands : public BLECharacteristicCallbacks {
+  void onWrite(BLECharacteristic *value) override {
+    xSemaphoreTake(stateLock, portMAX_DELAY);
+    const uint32_t now = millis();
+    updateSignal(now);
+    lastCommandOK = applyCommand(value->getData(), value->getLength(), now);
+    updateSignal(now);
+    xSemaphoreGive(stateLock);
+  }
+};
+class SignalStatus : public BLECharacteristicCallbacks {
+  void onRead(BLECharacteristic *value) override {
+    xSemaphoreTake(stateLock, portMAX_DELAY);
+    const uint32_t now = millis();
+    updateSignal(now);
+    uint8_t snapshot[] = {1, automatic, running, light, remaining(now),
+                                durations[RED], durations[GREEN], durations[YELLOW], lastCommandOK};
+    value->setValue(snapshot, sizeof(snapshot));
+    xSemaphoreGive(stateLock);
+  }
+};
+
+void displayStatus(uint32_t now) {
 #if ENABLE_OLED
-  oled.clearBuffer(); oled.setFont(u8g2_font_6x12_tf);
+  const char *names[] = {"red", "green", "yellow"};
+  oled.clearBuffer();
+  oled.setFont(u8g2_font_6x12_tf);
   oled.drawStr(0, 12, "TRAFFIC LAB");
   oled.drawStr(0, 26, !running ? "STOP / RED" : automatic ? "AUTO" : "MANUAL / HOLD");
-  oled.drawStr(0, 40, lightName());
-  if (automatic && running) { char count[8]; snprintf(count, sizeof(count), "%lu", (unsigned long)remaining()); oled.setFont(u8g2_font_logisoso24_tf); oled.drawStr(78, 44, count); }
-  oled.setFont(u8g2_font_6x12_tf); oled.drawStr(0, 62, "IP: 192.168.4.1"); oled.sendBuffer();
+  oled.drawStr(0, 40, names[light]);
+  if (automatic && running) {
+    char count[4];
+    snprintf(count, sizeof(count), "%u", remaining(now));
+    oled.setFont(u8g2_font_logisoso24_tf);
+    oled.drawStr(78, 44, count);
+  }
+  oled.setFont(u8g2_font_6x12_tf);
+  oled.drawStr(0, 62, "BLE: Traffic-Lab");
+  oled.sendBuffer();
 #endif
 }
+
 void setup() {
   Serial.begin(115200);
-  for (int pin : {RED_PIN, GREEN_PIN, YELLOW_PIN}) { pinMode(pin, OUTPUT); digitalWrite(pin, LED_ACTIVE_HIGH ? LOW : HIGH); }
-  selectLight(RED);
+  for (int pin : {RED_PIN, GREEN_PIN, YELLOW_PIN}) pinMode(pin, OUTPUT);
+  showLamp();
+  if (!ledcAttach(BUZZER_PIN, 660, 8)) Serial.println("Buzzer initialization failed");
+  ledcWrite(BUZZER_PIN, 0);
 #if ENABLE_OLED
-  Wire.begin(SDA_PIN, SCL_PIN); oled.setI2CAddress(OLED_ADDRESS << 1); oled.begin();
+  Wire.begin(SDA_PIN, SCL_PIN);
+  oled.setI2CAddress(OLED_ADDRESS << 1);
+  oled.begin();
 #endif
-  WiFi.mode(WIFI_AP);
-  if (!WiFi.softAP(AP_NAME, AP_PASSWORD)) { Serial.println("AP failed; red lamp held"); display(); return; }
-  Serial.print("Wi-Fi: "); Serial.println(AP_NAME); Serial.print("URL: http://"); Serial.println(WiFi.softAPIP());
-  server.on("/", HTTP_GET, []() { server.sendHeader("Cache-Control", "no-store"); server.send_P(200, "text/html; charset=utf-8", WEB_UI); });
-  server.on("/api/state", HTTP_GET, state);
-  server.on("/api/action", HTTP_POST, action);
-  server.onNotFound([]() { error("Not found", 404); });
-  server.begin(); display();
+  stateLock = xSemaphoreCreateMutex();
+  if (!stateLock || !BLEDevice::init("Traffic-Lab")) {
+    Serial.println("BLE initialization failed");
+    return;
+  }
+  BLEServer *server = BLEDevice::createServer();
+  server->advertiseOnDisconnect(true);
+  BLEService *service = server->createService(SERVICE_UUID);
+  static SignalCommands commands;
+  static SignalStatus status;
+  service->createCharacteristic(COMMAND_UUID, BLECharacteristic::PROPERTY_WRITE)->setCallbacks(&commands);
+  service->createCharacteristic(STATUS_UUID, BLECharacteristic::PROPERTY_READ)->setCallbacks(&status);
+  service->start();
+  BLEAdvertising *advertising = BLEDevice::getAdvertising();
+  advertising->addServiceUUID(SERVICE_UUID);
+  advertising->setScanResponse(true);
+  advertising->setMinPreferred(0x06);
+  advertising->setMaxPreferred(0x12);
+  BLEDevice::startAdvertising();
+  Serial.println("BLE ready: Traffic-Lab");
 }
+
 void loop() {
-  advance(); server.handleClient(); advance();
-  if (uint32_t(millis() - lastDisplay) >= 200) { lastDisplay = millis(); display(); }
+  if (stateLock) {
+    xSemaphoreTake(stateLock, portMAX_DELAY);
+    const uint32_t now = millis();
+    updateSignal(now);
+    if (now - lastDisplay >= 200) {
+      displayStatus(now);
+      lastDisplay = now;
+    }
+    xSemaphoreGive(stateLock);
+  }
+  delay(2);
 }

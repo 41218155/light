@@ -2,20 +2,28 @@
 <style>
 :root{font-family:system-ui,"Microsoft JhengHei",sans-serif;color:#e9eef8;background:#0b1422;color-scheme:dark}*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 80% 0,#12384a,transparent 60%),#0b1422}main{max-width:1140px;margin:auto;padding:32px 24px}header{display:flex;justify-content:space-between;align-items:center;gap:20px}h1{font-size:clamp(26px,5vw,36px);margin:10px 0}h2{font-size:18px;margin:0 0 18px}p{color:#9cacc1;line-height:1.7}.eyebrow{font-size:11px;letter-spacing:3px;color:#5ad6cb}.badge{padding:10px 16px;border:1px solid #46556b;border-radius:30px;font-size:13px}.grid{display:grid;grid-template-columns:1.05fr 1fr;gap:22px;margin-top:28px}.panel{background:#142134;border:1px solid #29394d;border-radius:22px;padding:26px}.signal{display:flex;justify-content:center;align-items:center;gap:40px;min-height:280px}.housing{padding:18px;background:#080e18;border:3px solid #293344;border-radius:28px;display:grid;gap:14px}.lamp{height:65px;width:65px;border-radius:50%;background:#222c3b;border:4px solid #101722}.lamp.on.red{background:#ff6268;box-shadow:0 0 35px #ff626866}.lamp.on.yellow{background:#ffd36b;box-shadow:0 0 35px #ffd36b66}.lamp.on.green{background:#5de0b1;box-shadow:0 0 35px #5de0b166}.count{font-size:76px;font-weight:750;font-variant-numeric:tabular-nums;line-height:1.2}.state{font-size:22px;margin-top:10px}.caption{color:#9cacc1;font-size:13px}.summary{display:flex;justify-content:space-between;border-top:1px solid #29394d;padding-top:20px;color:#b3c0d1}.buttons{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:20px}button{border:1px solid #3c4b63;border-radius:12px;padding:12px 18px;background:#1e3048;color:#e9eef8;font:inherit;cursor:pointer}button.selected,button.primary{background:#64d9cb;color:#062927;border-color:#64d9cb;font-weight:700}button.stop{background:#462632;border-color:#9e485b;color:#ffc3cb}button:disabled{opacity:.4;cursor:not-allowed}button:focus-visible,input:focus-visible{outline:3px solid #8becdf;outline-offset:3px}label{display:block;color:#b3c0d1;font-size:14px}input{margin:8px 0 18px;width:100%;padding:12px;border:1px solid #3c4b63;border-radius:10px;background:#0d1929;font:inherit;color:#fff}.timings{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.notice{border-left:3px solid #64d9cb;padding:12px 16px;background:#0b1929;border-radius:5px;font-size:13px;color:#b5c6db;line-height:1.7}.wide{grid-column:1/-1}ol{padding-left:22px;line-height:1.9;color:#b3c0d1}code{color:#9be7da}#message{min-height:25px;color:#f9d580;font-size:14px;margin:12px 0}.log{max-height:150px;overflow:auto;margin:0;padding-left:22px;font-size:13px;color:#aebdd0}.mini{font-size:13px}footer{color:#6e849d;font-size:12px;margin:25px 0}@media(max-width:760px){main{padding:22px 16px}.grid{grid-template-columns:1fr}.panel{padding:22px}.signal{gap:30px}header{align-items:flex-start;flex-direction:column}.count{font-size:64px}}
 </style></head><body><main>
-<header><div><div class="eyebrow">ESP32 / TRAFFIC LAB</div><h1>交通號誌控制系統</h1><p>從一盞燈開始，練習時間與狀態的控制。</p></div><div id="connection" class="badge" role="status">正在確認連線…</div></header>
+<header><div><div class="eyebrow">ESP32 / TRAFFIC LAB</div><h1>交通號誌控制系統</h1><p>從一盞燈開始，練習時間與狀態的控制。</p></div><div id="connection" class="badge" role="status">尚未連接藍牙</div></header><div class="buttons"><button class="primary" id="connect">連接藍牙號誌</button><button id="demo">離線模擬</button></div>
 <div class="grid"><section class="panel"><h2>即時號誌</h2><div class="signal"><div class="housing" aria-label="交通號誌"><div class="lamp red" id="redLamp"></div><div class="lamp yellow" id="yellowLamp"></div><div class="lamp green" id="greenLamp"></div></div><div><div class="caption">本階段剩餘秒數</div><div class="count" id="count">—</div><div class="state" id="lightName">等待狀態</div><p id="phaseHelp" class="mini">尚未開始</p></div></div><div class="summary"><span id="modeName">—</span><span id="runName">—</span></div></section>
-<section class="panel"><h2>控制台</h2><div class="buttons"><button data-command="mode" data-value="auto" id="auto">自動模式</button><button data-command="mode" data-value="manual" id="manual">手動模式</button></div><div class="buttons"><button data-command="start" class="primary">啟動 / 從紅燈開始</button><button data-command="stop" class="stop">停止並保持紅燈</button></div><h2>手動切換</h2><div class="buttons"><button data-command="light" data-value="red">● 紅燈</button><button data-command="light" data-value="yellow">● 黃燈</button><button data-command="light" data-value="green">● 綠燈</button></div><div class="notice">自動：紅 → 綠 → 黃 → 紅，持續循環。<br>手動：保持你選擇的燈，倒數顯示「—」。<br>切換模式與套用秒數都會回到紅燈。</div><div id="message" role="status" aria-live="polite"></div></section>
-<section class="panel"><h2>自動模式秒數</h2><form id="settings"><div class="timings"><label>紅燈 / 秒<input name="red" type="number" min="1" max="120" step="1" value="10" required></label><label>綠燈 / 秒<input name="green" type="number" min="1" max="120" step="1" value="10" required></label><label>黃燈 / 秒<input name="yellow" type="number" min="1" max="120" step="1" value="3" required></label></div><button type="submit">套用秒數</button></form><p class="mini">每階段 1–120 秒。設定保留至 ESP32 重開機。</p></section>
-<section class="panel"><h2>操作紀錄</h2><ol class="log" id="log"><li>控制台已開啟</li></ol><p class="mini" id="source">狀態來源確認中</p><button id="demo" hidden>改用離線模擬</button><button id="retry" hidden>重新連線 ESP32</button></section>
-<section class="panel wide"><h2>第一次使用</h2><ol><li>將 NodeMCU-32S 對準套件 ESP32 插槽插入，依套件說明供電。</li><li>使用 Arduino IDE 上傳 <code>TrafficLight.ino</code>，開啟擴充板電源。</li><li>手機或電腦連到 Wi-Fi <code>ESP32-Traffic-Lab</code>，教學預設密碼 <code>traffic123</code>。</li><li>開啟 <code>http://192.168.4.1</code>，看到「ESP32 已連線」後開始控制；OLED 同步顯示模式、燈色與倒數。</li></ol><div class="notice">GitHub 或下載的網頁提供離線模擬。實體控制請開啟 ESP32 自己提供的網頁。此專案為單組號誌學習模型。</div></section></div><footer>CIRCUS Pi EZ Start Kit+ · 紅 GPIO16 / 黃 GPIO12 / 綠 GPIO13 · OLED SDA21 / SCL22</footer>
+<section class="panel"><h2>控制台</h2><div class="buttons"><button data-command="mode" data-value="auto" id="auto">自動模式</button><button data-command="mode" data-value="manual" id="manual">手動模式</button></div><div class="buttons"><button data-command="start" class="primary">啟動 / 從紅燈開始</button><button data-command="stop" class="stop">停止並保持紅燈</button></div><h2>手動切換</h2><div class="buttons"><button data-command="light" data-value="red">● 紅燈</button><button data-command="light" data-value="yellow">● 黃燈</button><button data-command="light" data-value="green">● 綠燈</button></div><div class="notice">自動：紅 → 綠 → 黃 → 紅，持續循環。<br>手動：保持你選擇的燈，倒數顯示「—」。<br>綠燈剩 11 秒以上每秒低音一聲，剩 10 至 1 秒每秒高音兩聲。手動模式靜音。</div><div id="message" role="status" aria-live="polite"></div></section>
+<section class="panel"><h2>自動模式秒數</h2><form id="settings"><div class="timings"><label>紅燈 / 秒<input name="red" type="number" min="1" max="120" step="1" value="10" required></label><label>綠燈 / 秒<input name="green" type="number" min="1" max="120" step="1" value="20" required></label><label>黃燈 / 秒<input name="yellow" type="number" min="1" max="120" step="1" value="3" required></label></div><button type="submit">套用秒數</button></form><p class="mini">每階段 1–120 秒。設定保留至 ESP32 重開機。</p></section>
+<section class="panel"><h2>操作紀錄</h2><ol class="log" id="log"><li>控制台已開啟</li></ol><p class="mini" id="source">請先連接藍牙或選擇離線模擬。</p></section>
+<section class="panel wide"><h2>第一次使用</h2><ol><li>將 NodeMCU-32S 對準套件 ESP32 插槽插入，依套件說明供電。</li><li>使用 Arduino IDE 上傳 <code>TrafficLight.ino</code>，開啟擴充板電源。</li><li>iPhone 開啟藍牙，在 Bluefy 瀏覽器中開啟本 HTTPS 控制頁，允許使用藍牙。</li><li>點「連接藍牙號誌」，選 Traffic-Lab。看到「藍牙已連線」後按啟動。</li></ol><div class="notice">離線模擬只操作畫面。蜂鳴器的兩段提示音由實體套件播放。</div></section></div><footer>CIRCUS Pi EZ Start Kit+ · 紅 GPIO16 / 黃 GPIO12 / 綠 GPIO13 · OLED SDA21 / SCL22 · 蜂鳴器 GPIO14</footer>
 </main><script>
 (() => {
 const $=id=>document.getElementById(id), labels={red:'紅燈 · 停止',yellow:'黃燈 · 注意',green:'綠燈 · 通行'}, order=['red','green','yellow'];
-let state=null,busy=false,online=false,simulation=false,phaseStart=Date.now(),polling=false,revision=0;
+let state=null,busy=false,online=false,simulation=false,phaseStart=Date.now();
+let device=null, statusChar=null, commandChar=null, reading=false, session=0;
+const serviceId="137ca960-9c2b-47b5-92a1-c92760658480", commandId="137ca961-9c2b-47b5-92a1-c92760658480", statusId="137ca962-9c2b-47b5-92a1-c92760658480";
 const buttons=[...document.querySelectorAll('[data-command]')];
 function log(text){const li=document.createElement('li');li.textContent=new Date().toLocaleTimeString('zh-TW',{hour12:false})+' '+text;$('log').prepend(li);while($('log').children.length>30)$('log').lastChild.remove();}
 function render(){
-  if(!state)return;
+  $('connect').disabled=busy;
+  $('demo').disabled=busy || simulation || !!device?.gatt?.connected;
+  if(!state){
+    buttons.forEach(button=>button.disabled=true);
+    $('settings').querySelector('button').disabled=true;
+    return;
+  }
   order.forEach(c=>$(c+'Lamp').classList.toggle('on',state.light===c));
   $('count').textContent=online&&state.running&&state.mode==='auto'?state.remaining:'—';
   $('lightName').textContent=labels[state.light]+(online?'':'（最後狀態）');$('modeName').textContent=state.mode==='auto'?'自動循環':'手動保持';$('runName').textContent=online?(state.running?'運行中':'已停止 · 保持紅燈'):'連線中斷 · 狀態未確認';
@@ -25,23 +33,124 @@ function render(){
   $('settings').querySelector('button').disabled=busy||!online;
 }
 function demoAdvance(){if(!state.running||state.mode!=='auto')return;const now=Date.now();while(now-phaseStart>=state.durations[state.light]*1000){phaseStart+=state.durations[state.light]*1000;state.light=order[(order.indexOf(state.light)+1)%3];}state.remaining=Math.ceil((state.durations[state.light]*1000-(now-phaseStart))/1000);}
-function startDemo(){simulation=true;online=true;state={mode:'auto',running:false,light:'red',remaining:0,durations:{red:10,green:10,yellow:3}};phaseStart=Date.now();$('connection').textContent='離線模擬 · 未控制實體';$('source').textContent='瀏覽器模擬：可練習所有操作，不會控制 ESP32。';$('demo').hidden=true;$('retry').hidden=location.hostname!=='192.168.4.1';$('message').textContent='目前是模擬模式';render();}
-async function request(path,options={}){const response=await fetch(path,{...options,signal:AbortSignal.timeout(3500),cache:'no-store'});const data=await response.json();if(!response.ok)throw new Error(data.error||'裝置拒絕操作');if(!['auto','manual'].includes(data.mode)||!order.includes(data.light)||typeof data.running!=='boolean'||!data.durations)throw new Error('裝置回應格式不正確');return data;}
-function lost(){online=false;$('connection').textContent='ESP32 連線中斷';$('message').textContent='無法確認實體狀態。裝置自動模式仍會獨立運行。';$('demo').hidden=false;$('retry').hidden=false;buttons.forEach(b=>b.disabled=true);$('settings').querySelector('button').disabled=true;render();}
-async function poll(){if(simulation||polling||busy)return;polling=true;const current=revision;try{const data=await request('/api/state');if(simulation||current!==revision)return;state=data;online=true;$('connection').textContent='ESP32 已連線';$('source').textContent='狀態來源：ESP32，每秒同步一次。';$('demo').hidden=true;$('retry').hidden=true;render();}catch{if(!simulation&&current===revision)lost();}finally{polling=false;}}
+function syncInputs(){
+  for(const color of order) $('settings').elements[color].value=state.durations[color];
+}
+function startDemo(){
+  session++; simulation=true; online=true;
+  state={mode:'auto',running:false,light:'red',remaining:0,durations:{red:10,green:20,yellow:3}};
+  phaseStart=Date.now(); syncInputs();
+  $('connection').textContent='離線模擬';
+  $('source').textContent='瀏覽器模擬，實體燈號與蜂鳴器不會動作。';
+  $('message').textContent='可練習切燈與設定秒數'; render();
+}
+function clearConnection(){
+  session++;
+  if(device) device.removeEventListener('gattserverdisconnected', disconnection);
+  if(device?.gatt?.connected) device.gatt.disconnect();
+  device=null; statusChar=null; commandChar=null;
+  online=false; simulation=false; busy=false;
+  $('connection').textContent='藍牙未連線'; $('connect').textContent='連接藍牙號誌';
+  $('source').textContent='請連接 Traffic-Lab 以讀取實體燈號。'; render();
+}
+function disconnection(){
+  clearConnection();
+  $('message').textContent='藍牙已中斷，號誌會依原設定繼續運作。';
+}
+async function readStatus(){
+  const value=await statusChar.readValue();
+  if(value.byteLength!==9 || value.getUint8(0)!==1 || value.getUint8(3)>2)
+    throw new Error('請確認已上傳此版本的 TrafficLight 韌體');
+  return {mode:value.getUint8(1)?'auto':'manual',running:!!value.getUint8(2),
+    light:order[value.getUint8(3)], remaining:value.getUint8(4),
+    durations:{red:value.getUint8(5),green:value.getUint8(6),yellow:value.getUint8(7)},
+    accepted:!!value.getUint8(8)};
+}
+async function connect(){
+  if(busy) return;
+  if(device?.gatt?.connected){clearConnection();return;}
+  if(!navigator.bluetooth || !window.isSecureContext){
+    $('message').textContent='iPhone 請用 Bluefy 開啟 HTTPS 版控制頁並允許藍牙。';return;
+  }
+  const attempt=++session;
+  busy=true; render();
+  try{
+    const selected=await navigator.bluetooth.requestDevice({filters:[{services:[serviceId]}]});
+    device=selected; simulation=false; online=false; state=null;
+    device.addEventListener('gattserverdisconnected',disconnection);
+    const server=await device.gatt.connect();
+    const service=await server.getPrimaryService(serviceId);
+    const status=await service.getCharacteristic(statusId);
+    const command=await service.getCharacteristic(commandId);
+    if(attempt!==session)return;
+    statusChar=status; commandChar=command;
+    const snapshot=await readStatus();
+    if(attempt!==session)return;
+    state=snapshot; online=true; syncInputs();
+    $('connect').textContent='中斷藍牙'; $('connection').textContent='藍牙已連線';
+    $('source').textContent='狀態來自 Traffic-Lab，每秒讀取一次。';
+    $('message').textContent='可以開始操作'; log('藍牙已連線');
+  }catch(error){
+    if(attempt!==session)return;
+    if(!simulation)clearConnection();
+    $('message').textContent=error.name==='NotFoundError'?'未選取裝置，可再次連接。':'藍牙連線失敗：'+error.message;
+  }finally{if(attempt===session){busy=false;render();}}
+}
+function encode(cmd,value,extra){
+  if(cmd==='start')return [1];
+  if(cmd==='stop')return [2];
+  if(cmd==='mode')return [3,Number(value==='auto')];
+  if(cmd==='light')return [4,order.indexOf(value)];
+  return [5,extra.red,extra.green,extra.yellow];
+}
+function demoCommand(cmd,value,extra){
+  if(cmd==='start')state.running=true;
+  if(cmd==='stop')state.running=false;
+  if(cmd==='mode')state.mode=value;
+  if(cmd==='config')state.durations=extra;
+  state.light=cmd==='light'?value:'red'; phaseStart=Date.now();state.remaining=0;
+  demoAdvance();
+}
+let pendingRead=Promise.resolve();
+async function poll(){
+  if(!online||busy||reading)return;
+  if(simulation){demoAdvance();render();return;}
+  const current=session;
+  reading=true;
+  pendingRead=(async()=>{
+    try{const result=await readStatus();if(current===session){state=result; render();}}
+    catch{if(current===session)disconnection();}
+    finally{reading=false;}
+  })();
+  await pendingRead;
+}
 async function command(cmd,value,extra={}){
- if(busy||!online)return;revision++;busy=true;render();
- try{
-  if(simulation){demoAdvance();if(cmd==='mode'){state.mode=value;state.light='red';}if(cmd==='start'){state.running=true;state.light='red';}if(cmd==='stop'){state.running=false;state.light='red';}if(cmd==='light')state.light=value;if(cmd==='config'){state.durations=extra;state.light='red';}phaseStart=Date.now();state.remaining=state.running&&state.mode==='auto'?state.durations[state.light]:0;
-  }else state=await request('/api/action',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({command:cmd,value:value||'',...extra})});
-  $('message').textContent='操作已套用';log(cmd==='config'?'已套用秒數':cmd==='mode'?'切換為'+(value==='auto'?'自動':'手動'):cmd==='light'?'切換'+labels[value]:cmd==='start'?'從紅燈開始':'停止並保持紅燈');
- }catch(e){$('message').textContent='操作失敗：'+e.message;if(!simulation)lost();}finally{busy=false;render();}
+  if(!online||busy)return;
+  const current=session;
+  busy=true; render();
+  try{
+    if(simulation)demoCommand(cmd,value,extra);
+    else {
+      await pendingRead;
+      if(current!==session)return;
+      const data=new Uint8Array(encode(cmd,value,extra));
+      if(commandChar.writeValueWithResponse)await commandChar.writeValueWithResponse(data);
+      else await commandChar.writeValue(data);
+      if(current!==session)return;
+      const snapshot=await readStatus();
+      if(current!==session)return;
+      state=snapshot;
+      if(!state.accepted){$('message').textContent='裝置未接受這項操作';return;}
+    }
+    $('message').textContent='操作已套用';
+    log(cmd==='config'?'已套用秒數':cmd==='mode'?'切換為'+(value==='auto'?'自動':'手動'):cmd==='light'?'切換'+labels[value]:cmd==='start'?'從紅燈開始':'停止並保持紅燈');
+  }catch(error){if(current===session){clearConnection();$('message').textContent='操作結果無法確認，請重新連接：'+error.message;}}
+  finally{if(current===session){busy=false;render();}}
 }
 buttons.forEach(b=>b.addEventListener('click',()=>command(b.dataset.command,b.dataset.value)));
 $('settings').addEventListener('submit',e=>{e.preventDefault();const values={};for(const name of order){const v=Number(e.target.elements[name].value);if(!Number.isInteger(v)||v<1||v>120){$('message').textContent='請輸入 1–120 的整數秒數';return;}values[name]=v;}command('config','',values);});
-$('demo').addEventListener('click',startDemo);$('retry').addEventListener('click',()=>{simulation=false;online=false;poll();});
-// Firmware inserts this flag; the standalone file always starts in simulation.
-if(window.TRAFFIC_DEVICE===true){online=false;buttons.forEach(b=>b.disabled=true);$('settings').querySelector('button').disabled=true;poll();}else startDemo();
-setInterval(()=>{if(simulation){demoAdvance();render();}else poll();},1000);
+$('demo').addEventListener('click',startDemo);
+$('connect').addEventListener('click',connect);
+render(); setInterval(poll,1000);
 })();
 </script></body></html>
